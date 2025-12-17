@@ -1,0 +1,11 @@
+# Excluded large files for release
+data/
+models/
+checkpoints/
+outputs/
+pdb_data/
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt

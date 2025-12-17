@@ -1,0 +1,12 @@
+batch_size: 16
+lr: 1e-4
+epochs: 50
+target_len: 128
+hidden_dim: 64
+n_layers: 3
+device: auto
+checkpoint_dir: checkpoints
+grad_clip: 1.0
+class_loss_weight: 50.0
+pdb_ids: ['1mbn','1tim','1cd8','3chy','2gb1','1ubq']
+checkpoint_every: 10

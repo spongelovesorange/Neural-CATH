@@ -1,0 +1,8 @@
+torch
+biopython
+numpy
+
+# Additional utilities
+pyyaml
+pyyaml
+tqdm
