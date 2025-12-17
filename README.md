@@ -1,68 +1,55 @@
-Neural-CATH 项目实验总结报告：蛋白质结构分层离散表征学习
+Neural-CATH Project Experimental Summary Report: Hierarchical Discrete Representation Learning for Protein Structures
 
-1. 项目概述与核心目标
-Neural-CATH 旨在构建一个能够将蛋白质三维几何结构转化为“分层离散代码”的自编码器框架 。其核心目标是弥合蛋白质连续几何空间与离散生物语义（如 CATH 分类体系）之间的鸿沟 。
+1. Project Overview and Core Objectives
+Neural-CATH aims to build an autoencoder framework capable of transforming protein 3D geometric structures into "hierarchical discrete codes". Its core goal is to bridge the gap between continuous protein geometric space and discrete biological semantics (such as the CATH classification system).
 
+Scientific Value: Through residual quantization (RQ) mechanism, decouple the representation of global topological folding patterns (C/A level) and local conformational details (T/H level).
 
-科学价值：通过残差量化（RQ）机制，将全局拓扑折叠模式（C/A 层级）与局部构象细节（T/H 层级）进行解耦表征 。
+Technical Approach: Adopt SE(3) equivariant graph neural networks (EGNN/GCPNet) as encoder, combine with finite scalar quantization (FSQ) for structure "symbolization", and utilize a powerful decoder to reconstruct structures.
 
+2. Core Architecture Implementation
+The project codebase has undergone multiple iterations, ultimately forming a highly stable architecture that complies with physical constraints:
 
-技术路线：采用 SE(3) 等变图神经网络（EGNN/GCPNet）作为编码器 ，结合有限标量量化（FSQ）实现结构“符号化” ，并利用强大的解码器重建结构 。
+Data Engine: Implemented a pipeline for automatic screening, downloading, and preprocessing PDB files into CA atom coordinate matrices, supporting coordinate centralization and scaling (0.1x) to adapt to neural networks.
 
+Encoding and Quantization: Use equivariant models to extract geometric features, squeeze continuous vectors onto discrete grids through FSQ (Finite Scalar Quantization).
 
+Geometric Decoding Head (Structure Head): Introduce 6D rotation and translation representation. Instead of directly regressing coordinates, build rotation matrices through Gram-Schmidt orthogonalization to ensure the physical rigidity of protein backbones.
 
+1D-CNN Structure Refiner: For chain breakage issues, deploy convolutional repair layers to correct atom positions using local sequence context.
 
+3. Experimental Process and Key Findings
+Phase One: Initial Exploration and Stability Debugging (Sample Size: 56)
 
-2. 核心架构实现
-项目代码库经历了多次迭代，最终形成了高度稳定且符合物理约束的架构：
+Phenomenon: Model frequently encountered SVD/Kabsch backpropagation NaN errors, coordinate explosion or collapse. Findings and Solutions:
 
-数据引擎：实现了从 PDB 自动筛选、下载并预处理为 CA 原子坐标矩阵的流水线，并支持坐标中心化与尺度缩放（0.1x）以适配神经网络 。
+Numerical Stability: Added diagonal jitter and exception fallback mechanisms in Kabsch alignment to resolve NaN.
 
-编码与量化：使用等变模型提取几何特征，通过 FSQ (Finite Scalar Quantization) 将连续向量挤压到离散网格上 。
+Scale Conflict: Discovered scale mismatch between model output habits and normalized data. Unified coordinate scaling to 0.1x and adjusted decoder head scale to resolve.
 
+Phase Two: Curriculum Learning Strategy Validation (Sample Size: 56)
 
-几何解码头 (Structure Head)：引入 6D 旋转和平移表示。不直接回归坐标，而是通过 Gram-Schmidt 正交化构建旋转矩阵 ，确保了蛋白质骨架的物理刚性 。
+Experiment: Compare "direct training" vs. "curriculum learning". Strategy:
 
+Phase 1 (Warmup): Train only Bond Loss, force atoms to connect hand-in-hand into lines.
 
+Phase 2 (Refine): Add Distance Loss and Aligned MSE to train folding shapes. Finding: Curriculum learning successfully evolved the model from "stars all over the sky" state to stable "linear molecule" state, avoiding initial training collapse.
 
+Phase Three: Large-scale Data Expansion (Sample Size: 828)
 
+Operation: Wrote expand_dataset.py to bypass official SSL verification, automatically collect 800+ samples evenly by CATH category. Experimental Results:
 
-1D-CNN 结构修复器 (Structure Refiner)：针对断链问题，部署了卷积修复层，利用序列局部上下文信息纠正原子位置。
+Training Status: Model extremely stable, Loss steady, VRAM usage about 10GB (NVIDIA L20).
 
-3. 实验进程与关键发现
-阶段一：初步探索与稳定性调试（样本量：56）
+Core Bottleneck: RMSD stuck around 15-19 Å, trapped in "mean globule trap".
 
-现象：模型频繁出现 SVD/Kabsch 反向传播 NaN 错误，坐标爆炸或坍缩。 发现与解决：
+FSQ Performance: FSQ_Std indicator low (<0.1), showing obvious "codebook collapse" signs.
 
-数值稳定性：在 Kabsch 对齐中加入对角 jitter 与异常回退机制解决 NaN 。
+4. Key Scientific Discoveries and Technical Insights
+Mean Globule Trap: When data volume is insufficient or weights are inappropriate, the model chooses the "slacking" path, mapping all different proteins to the same discrete token, causing the decoder to only draw a mathematical average sphere, RMSD stagnating around 15Å.
 
-尺度冲突：发现模型输出习惯与归一化数据存在尺度失配。将坐标缩放统一为 0.1x，并调整解码头 scale 解决。
+Discretization Challenge: FSQ's activity directly determines representation capability. 56 samples cannot activate the codebook, while 800 samples still prone to collapse without auxiliary semantic loss.
 
-阶段二：课程学习策略验证（样本量：56）
+Geometric Constraint Balance: Too strong Bond Loss constraints, although ensuring chain integrity, may limit the model's ability to explore large folding spaces.
 
-实验：对比“直接训练”与“课程学习（Curriculum Learning）”。 策略：
-
-Phase 1 (Warmup): 仅训练 Bond Loss，强制原子手拉手连成线 。
-
-Phase 2 (Refine): 加入 Distance Loss 和 Aligned MSE 训练折叠形状 。 发现：课程学习成功让模型从“漫天繁星”状态进化到稳定的“线性分子”状态，避免了初期训练崩溃。
-
-
-
-阶段三：大规模数据扩充（样本量：828）
-
-操作：编写 expand_dataset.py 绕过官方 SSL 校验，自动按 CATH 类别均匀采集 800+ 样本。 实验结果：
-
-训练状态：模型极其稳定，Loss 平稳，显存占用约 10GB（NVIDIA L20）。
-
-核心瓶颈：RMSD 卡在 15-19 Å 附近，陷入 “均值球体陷阱”。
-
-FSQ 表现：FSQ_Std 指标较低（<0.1），显示出明显的 “码本坍塌（Codebook Collapse）” 迹象 。
-
-4. 关键科学发现与技术洞察
-均值陷阱 (Mean Globule Trap)：在数据量不足或权重不当时，模型会选择“摆烂”路径，将所有不同蛋白映射到同一个离散 Token，导致解码器只能画出一个数学上的平均球体，RMSD 停滞在 15Å 左右。
-
-离散化挑战：FSQ 的活跃度直接决定了表征能力。56 个样本无法激活码本，而 800 个样本在没有辅助语义损失的情况下仍易发生坍缩 。
-
-几何约束平衡：过强的 Bond Loss 约束虽然保证了链条完整，但可能限制了模型探索大幅度折叠空间的能力。
-
-物理直觉的重要性：引入 6D 旋转表示和损失函数截断（Clamp）是防止梯度爆炸、让模型获得“几何常识”的关键 。
+Importance of Physical Intuition: Introducing 6D rotation representation and loss function clamping (Clamp) is key to preventing gradient explosion and giving the model "geometric common sense".
